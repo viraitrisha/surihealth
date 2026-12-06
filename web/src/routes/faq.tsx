@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { FaqChatWidget } from '../components/faq-chat-widget'
 
 export const Route = createFileRoute('/faq')({
   component: FaqPage,
@@ -175,6 +176,8 @@ function FaqPage() {
           Heeft u nog meer vragen? Neem contact op met ons!
         </Link>
       </div>
+
+      <FaqChatWidget faqData={faqData} />
     </main>
   )
 }
