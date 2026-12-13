@@ -227,12 +227,12 @@ function AdminDashboardPage() {
         <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
           <ChartHeader
             icon={Heart}
-            title="Meest Opgeslagen Kookrecepten (Top 5)"
+            title="Meest Opgeslagen Kookrecepten (Top 10)"
             iconBg="bg-rose-50 text-rose-500"
             legend={null}
           />
           <div className="space-y-3 mt-4">
-            {stats.topFavorites.slice(0, 5).map((fav: any, index: number) => (
+            {stats.topFavorites.slice(0, 10).map((fav: any, index: number) => (
               <div
                 key={fav.recipeId}
                 className="flex items-center gap-4 p-3 bg-slate-50 rounded-xl border border-slate-100"
