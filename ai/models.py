@@ -35,6 +35,7 @@ class ManualFilters(BaseModel):
     foodTypes: list[
         Literal["vlees", "vis", "vegetarisch"]
     ] = Field(default_factory=list)
+    ingredients: list[str] = Field(default_factory=list)
 
 
 class SearchRequest(BaseModel):

@@ -147,3 +147,82 @@ for index, (recipe, ai_types, manual_types) in enumerate(
     print(f"AI Food Types: {ai_types}")
     print(f"Manual Food Types: {manual_types}")
     print(f"Matches: {result}")
+
+print("\n--- Manual Ingredient Merge Tests ---")
+
+ingredient_tests = [
+    (
+        SearchCriteria(include=["kip"]),
+        ManualFilters(ingredients=["rijst"]),
+        ["kip", "rijst"],
+        True
+    ),
+    (
+        SearchCriteria(include=["kip"]),
+        ManualFilters(ingredients=["Kip", "rijst"]),
+        ["kip", "rijst"],
+        True
+    ),
+    (
+        SearchCriteria(),
+        ManualFilters(ingredients=["garnalen"]),
+        ["garnalen"],
+        True
+    ),
+    (
+        SearchCriteria(maxCalories=499),
+        ManualFilters(ingredients=["kip", "rijst"]),
+        ["kip", "rijst"],
+        True
+    ),
+    (
+        SearchCriteria(exclude=["kip"]),
+        ManualFilters(ingredients=["kip"]),
+        ["kip"],
+        False
+    ),
+    (
+        SearchCriteria(),
+        ManualFilters(ingredients=[" Kip ", "", " ", "RIJST"]),
+        ["kip", "rijst"],
+        True
+    ),
+    (
+        SearchCriteria(include=["vis"]),
+        ManualFilters(),
+        ["vis"],
+        True
+    ),
+    (
+        SearchCriteria(),
+        ManualFilters(),
+        [],
+        True
+    )
+]
+
+for index, (
+    criteria,
+    filters,
+    expected_include,
+    expected_valid
+) in enumerate(ingredient_tests, start=210):
+
+    result = merge_search_criteria(criteria, filters)
+    errors = validate_search_criteria(result)
+
+    valid = len(errors) == 0
+
+    passed = (
+        result.include == expected_include
+        and valid == expected_valid
+    )
+
+    print(f"\nTest {index}:")
+    print(f"AI Ingredients: {criteria.include}")
+    print(f"Manual Ingredients: {filters.ingredients}")
+    print(f"Merged Ingredients: {result.include}")
+    print(f"Expected Ingredients: {expected_include}")
+    print(f"Valid: {valid}")
+    print(f"Errors: {errors}")
+    print(f"Passed: {passed}")

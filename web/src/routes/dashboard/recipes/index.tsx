@@ -21,10 +21,16 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-const AI_SEARCH_ENDPOINT = 'http://localhost:8000/api/recipe-search';
+const AI_SEARCH_ENDPOINT = 'http://localhost:8000/search';
 
 type MealType = 'ontbijt' | 'lunch' | 'middagmaaltijd' | 'avondeten' | 'dessert';
 type ProteinFilter = 'all' | 'meat' | 'fish' | 'vegetarian';
+const FOOD_TYPE_MAP = {
+  all: [],
+  meat: ['vlees'],
+  fish: ['vis'],
+  vegetarian: ['vegetarisch'],
+};
 
 interface RecipeFilterState {
   minCalories: string;
@@ -97,137 +103,145 @@ function RecipesMainPage() {
   const hasActiveSearchOrFilter =
     searchQuery.trim().length > 0 || activeFilterCount > 0;
 
-  // Lokale fallback / voorlopige filtering zolang de AI-API nog niet reageert
-  const localFilteredRecipes = allRecipes.filter((r: any) => {
-    const q = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      String(r.name || '').toLowerCase().includes(q) ||
-      (r.nameNl && String(r.nameNl).toLowerCase().includes(q)) ||
-      String(r.category || '').toLowerCase().includes(q);
+ 
 
-    const cal = Number(r.calories);
-    const minCal = filters.minCalories ? Number(filters.minCalories) : null;
-    const maxCal = filters.maxCalories ? Number(filters.maxCalories) : null;
-    const matchesMinCal = minCal === null || (!Number.isNaN(cal) && cal >= minCal);
-    const matchesMaxCal = maxCal === null || (!Number.isNaN(cal) && cal <= maxCal);
+  // Verbinding met het Python/Ollama AI-gedeelte met debounce
+useEffect(() => {
+  if (!hasActiveSearchOrFilter) {
+    setAiResults(null);
+    setAiSummary('');
+    setAiError(null);
+    setIsAiLoading(false);
+    return;
+  }
 
-    const searchableText = [
-      r.name,
-      r.nameNl,
-      r.category,
-      Array.isArray(r.ingredients) ? r.ingredients.join(' ') : r.ingredients,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
+  const controller = new AbortController();
 
-    const meatKeywords = ['kip', 'chicken', 'rund', 'beef', 'varken', 'pork', 'lam', 'lamb', 'gehakt', 'vlees', 'meat'];
-    const fishKeywords = ['vis', 'fish', 'zalm', 'salmon', 'tilapia', 'bakkeljauw', 'garnaal', 'garnalen', 'shrimp', 'tonijn', 'tuna'];
+  // Reset previous search results
+  setAiResults(null);
+  setAiSummary('');
+  setAiError(null);
+  setIsAiLoading(true);
 
-    let matchesProtein = true;
-    if (filters.protein === 'meat') {
-      matchesProtein = meatKeywords.some((kw) => searchableText.includes(kw));
-    } else if (filters.protein === 'fish') {
-      matchesProtein = fishKeywords.some((kw) => searchableText.includes(kw));
-    } else if (filters.protein === 'vegetarian') {
-      matchesProtein =
-        !meatKeywords.some((kw) => searchableText.includes(kw)) &&
-        !fishKeywords.some((kw) => searchableText.includes(kw));
-    }
+  const timer = setTimeout(async () => {
+    try {
+      const payload = {
+        query: searchQuery.trim(),
+        recipes: allRecipes.map((recipe: any) => ({
+          id: recipe.id,
+          name: recipe.name,
+          nameNl: recipe.nameNl ?? null,
+          category: recipe.category,
+          mealTypes: recipe.mealTypes,
+          calories: recipe.calories ?? null,
+          ingredients: recipe.ingredients,
+          ingredientsNl: recipe.ingredientsNl ?? null,
+        })),
+        filters: {
+          minCalories: filters.minCalories
+            ? Number(filters.minCalories)
+            : null,
+          maxCalories: filters.maxCalories
+            ? Number(filters.maxCalories)
+            : null,
+          foodTypes: FOOD_TYPE_MAP[filters.protein],
+          ingredients: filters.ingredients
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        },
+      };
 
-    const ingredientTerms = filters.ingredients
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
+      const response = await fetch(AI_SEARCH_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
 
-    const matchesIngredients =
-      ingredientTerms.length === 0 ||
-      ingredientTerms.every((term) => searchableText.includes(term));
+      const data = await response.json();
 
-    return (
-      matchesQuery &&
-      matchesMinCal &&
-      matchesMaxCal &&
-      matchesProtein &&
-      matchesIngredients
-    );
-  });
+      // Handle API errors
+      if (!response.ok) {
+        const detail = data.detail;
 
-  // Verbinding met het Python/Ollama AI-gedeelte met kleine debounce
-  useEffect(() => {
-    if (!hasActiveSearchOrFilter) {
+        if (typeof detail === 'string') {
+          throw new Error(detail);
+        }
+
+        if (Array.isArray(detail)) {
+          const message = detail
+            .map((item: any) =>
+              typeof item === 'string'
+                ? item
+                : item.msg || 'Ongeldige invoer.'
+            )
+            .join(' ');
+
+          throw new Error(message);
+        }
+
+        throw new Error(
+          `AI API reageerde met status ${response.status}.`
+        );
+      }
+
+      // Validate response structure
+      if (!Array.isArray(data.recipeIds)) {
+        throw new Error(
+          'De AI-service heeft een ongeldige response teruggegeven.'
+        );
+      }
+
+      // Resolve recipe IDs to existing recipes
+      const idSet = new Set(data.recipeIds.map(String));
+
+      const resolvedRecipes = allRecipes.filter(
+        (recipe: any) => idSet.has(String(recipe.id))
+      );
+
+      if (controller.signal.aborted) return;
+
+      setAiResults(resolvedRecipes);
+
+      setAiSummary(
+        `${resolvedRecipes.length} recepten gevonden.`
+      );
+
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+
       setAiResults(null);
       setAiSummary('');
-      setAiError(null);
-      setIsAiLoading(false);
-      return;
-    }
 
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setIsAiLoading(true);
-      setAiError(null);
-
-      try {
-        const payload = {
-          query: searchQuery.trim(),
-          filters: {
-            minCalories: filters.minCalories ? Number(filters.minCalories) : null,
-            maxCalories: filters.maxCalories ? Number(filters.maxCalories) : null,
-            protein: filters.protein === 'all' ? null : filters.protein,
-            ingredients: filters.ingredients
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean),
-          },
-        };
-
-        const response = await fetch(AI_SEARCH_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`AI API reageerde met status ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        // Ondersteunt zowel volledige recipe-objecten als een lijst van recipeIds
-        let resolvedRecipes: any[] = [];
-        if (Array.isArray(data.recipes)) {
-          resolvedRecipes = data.recipes;
-        } else if (Array.isArray(data.recipeIds)) {
-          const idSet = new Set(data.recipeIds.map(String));
-          resolvedRecipes = allRecipes.filter((r: any) => idSet.has(String(r.id)));
-        } else if (Array.isArray(data)) {
-          resolvedRecipes = data;
-        }
-
-        setAiResults(resolvedRecipes);
-        setAiSummary(typeof data.summary === 'string' ? data.summary : '');
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
-        setAiResults(null);
-        setAiSummary('');
+      if (err instanceof TypeError) {
         setAiError(
-          'AI-zoekservice nog niet bereikbaar — lokale filterresultaten worden getoond.'
+          'De AI-zoekservice is momenteel niet bereikbaar.'
         );
-      } finally {
+      } else {
+        setAiError(
+          err instanceof Error
+            ? err.message
+            : 'Er is een onverwachte fout opgetreden.'
+        );
+      }
+
+    } finally {
+      if (!controller.signal.aborted) {
         setIsAiLoading(false);
       }
-    }, 350);
+    }
+  }, 350);
 
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchQuery, filters, hasActiveSearchOrFilter, allRecipes]);
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+}, [searchQuery, filters, hasActiveSearchOrFilter, allRecipes]);
 
-  const displayedRecipes = aiResults !== null ? aiResults : localFilteredRecipes;
+  const displayedRecipes = aiResults ?? [];
 
   const handleResetAll = () => {
     setSearchQuery('');
@@ -478,7 +492,11 @@ function RecipesMainPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-2xl font-bold flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-[var(--primary-color)]" />
-              <span>Resultaten ({displayedRecipes.length})</span>
+              <span>
+  {isAiLoading || aiError || aiResults === null
+    ? 'Resultaten'
+    : `Resultaten (${displayedRecipes.length})`}
+</span>
             </h2>
             {isAiLoading && (
               <span className="text-xs font-semibold text-[var(--primary-color)]">
@@ -499,7 +517,7 @@ function RecipesMainPage() {
             </div>
           )}
 
-          {displayedRecipes.length === 0 ? (
+          {isAiLoading || aiError || aiResults === null ? null : displayedRecipes.length === 0 ? (
             <div className="p-8 text-center bg-[var(--card-bg)] border border-dashed border-[var(--border-color)] rounded-2xl text-gray-400 text-sm space-y-3">
               <p>Geen recepten gevonden voor deze zoekopdracht of filters.</p>
               <button

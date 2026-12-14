@@ -9,6 +9,13 @@ def merge_search_criteria(
 ) -> SearchCriteria:
 
     merged = criteria.model_copy(deep=True)
+   
+    # Combine AI and manual ingredients
+    merged.include = list(dict.fromkeys(
+    ingredient.strip().lower()
+    for ingredient in criteria.include + filters.ingredients
+    if ingredient.strip()
+))
 
     # Combine minimum calories
     minimum_values = [

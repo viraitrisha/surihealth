@@ -120,17 +120,18 @@ def search(request: SearchRequest):
         criteria = SearchCriteria()
 
 
-    # Step 2: Combine AI and manual filters
+        # Step 2: Correct recipe names
+    if query:
+        criteria = correct_recipe_name(
+            query,
+            criteria,
+            request.recipes
+        )
+
+    # Step 3: Combine AI and manual filters
     criteria = merge_search_criteria(
         criteria,
         request.filters
-    )
-
-    # Step 3: Correct recipe names
-    criteria = correct_recipe_name(
-        query,
-        criteria,
-        request.recipes
     )
 
     # Step 4: Validate search criteria
