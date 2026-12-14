@@ -1,0 +1,250 @@
+{
+  "info": {
+    "_postman_id": "7c724d70-2d93-4574-ab81-09196662fcaa",
+    "name": "surihealth AI API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "51583472",
+    "_collection_link": "https://go.postman.co/collection/51583472-7c724d70-2d93-4574-ab81-09196662fcaa?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://127.0.0.1:8000/health",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "AI search",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"query\": \"Ik wil gerechten met kip onder de 500 calorieën.\",\r\n  \"recipes\": [\r\n    {\r\n      \"id\": \"101\",\r\n      \"name\": \"Chicken and Rice\",\r\n      \"nameNl\": \"Kip met rijst\",\r\n      \"category\": \"Chicken\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 450,\r\n      \"ingredients\": [\"Chicken\", \"Rice\"]\r\n    },\r\n    {\r\n      \"id\": \"102\",\r\n      \"name\": \"Lasagna\",\r\n      \"nameNl\": \"Lasagne\",\r\n      \"category\": \"Pasta\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 650,\r\n      \"ingredients\": [\"Pasta\", \"Beef\", \"Cheese\"]\r\n    },\r\n    {\r\n      \"id\": \"103\",\r\n      \"name\": \"Salmon and Rice\",\r\n      \"nameNl\": \"Zalm met rijst\",\r\n      \"category\": \"Seafood\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 380,\r\n      \"ingredients\": [\"Salmon\", \"Rice\"]\r\n    }\r\n  ],\r\n  \"filters\": {\r\n    \"minCalories\": null,\r\n    \"maxCalories\": null,\r\n    \"foodTypes\": []\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/search",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "search"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Manual Filters",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"query\": \"\",\r\n  \"recipes\": [\r\n    {\r\n      \"id\": \"101\",\r\n      \"name\": \"Chicken and Rice\",\r\n      \"nameNl\": \"Kip met rijst\",\r\n      \"category\": \"Chicken\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 450,\r\n      \"ingredients\": [\"Chicken\", \"Rice\"]\r\n    },\r\n    {\r\n      \"id\": \"102\",\r\n      \"name\": \"Lasagna\",\r\n      \"nameNl\": \"Lasagne\",\r\n      \"category\": \"Pasta\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 650,\r\n      \"ingredients\": [\"Pasta\", \"Beef\", \"Cheese\"]\r\n    },\r\n    {\r\n      \"id\": \"103\",\r\n      \"name\": \"Salmon and Rice\",\r\n      \"nameNl\": \"Zalm met rijst\",\r\n      \"category\": \"Seafood\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 380,\r\n      \"ingredients\": [\"Salmon\", \"Rice\"]\r\n    }\r\n  ],\r\n  \"filters\": {\r\n    \"minCalories\": null,\r\n    \"maxCalories\": 500,\r\n    \"foodTypes\": [\"vlees\"]\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/search",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "search"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Combined search",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"query\": \"Ik wil gerechten met rijst onder de 700 calorieën.\",\r\n  \"recipes\": [\r\n    {\r\n      \"id\": \"101\",\r\n      \"name\": \"Chicken and Rice\",\r\n      \"nameNl\": \"Kip met rijst\",\r\n      \"category\": \"Chicken\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 450,\r\n      \"ingredients\": [\"Chicken\", \"Rice\"]\r\n    },\r\n    {\r\n      \"id\": \"102\",\r\n      \"name\": \"Lasagna\",\r\n      \"nameNl\": \"Lasagne\",\r\n      \"category\": \"Pasta\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 650,\r\n      \"ingredients\": [\"Pasta\", \"Beef\", \"Cheese\"]\r\n    },\r\n    {\r\n      \"id\": \"103\",\r\n      \"name\": \"Salmon and Rice\",\r\n      \"nameNl\": \"Zalm met rijst\",\r\n      \"category\": \"Seafood\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 380,\r\n      \"ingredients\": [\"Salmon\", \"Rice\"]\r\n    }\r\n  ],\r\n  \"filters\": {\r\n    \"minCalories\": 200,\r\n    \"maxCalories\": 400,\r\n    \"foodTypes\": [\"vis\"]\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/search",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "search"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Invalid criteria",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"query\": \"\",\r\n  \"recipes\": [\r\n    {\r\n      \"id\": \"101\",\r\n      \"name\": \"Chicken and Rice\",\r\n      \"nameNl\": \"Kip met rijst\",\r\n      \"category\": \"Chicken\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 450,\r\n      \"ingredients\": [\"Chicken\", \"Rice\"]\r\n    },\r\n    {\r\n      \"id\": \"102\",\r\n      \"name\": \"Lasagna\",\r\n      \"nameNl\": \"Lasagne\",\r\n      \"category\": \"Pasta\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 650,\r\n      \"ingredients\": [\"Pasta\", \"Beef\", \"Cheese\"]\r\n    },\r\n    {\r\n      \"id\": \"103\",\r\n      \"name\": \"Salmon and Rice\",\r\n      \"nameNl\": \"Zalm met rijst\",\r\n      \"category\": \"Seafood\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 380,\r\n      \"ingredients\": [\"Salmon\", \"Rice\"]\r\n    }\r\n  ],\r\n  \"filters\": {\r\n    \"minCalories\": 700,\r\n    \"maxCalories\": 300,\r\n    \"foodTypes\": []\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/search",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "search"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "No results",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"query\": \"Ik wil vegetarische gerechten.\",\r\n  \"recipes\": [\r\n    {\r\n      \"id\": \"101\",\r\n      \"name\": \"Chicken and Rice\",\r\n      \"nameNl\": \"Kip met rijst\",\r\n      \"category\": \"Chicken\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 450,\r\n      \"ingredients\": [\"Chicken\", \"Rice\"]\r\n    },\r\n    {\r\n      \"id\": \"102\",\r\n      \"name\": \"Lasagna\",\r\n      \"nameNl\": \"Lasagne\",\r\n      \"category\": \"Pasta\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 650,\r\n      \"ingredients\": [\"Pasta\", \"Beef\", \"Cheese\"]\r\n    },\r\n    {\r\n      \"id\": \"103\",\r\n      \"name\": \"Salmon and Rice\",\r\n      \"nameNl\": \"Zalm met rijst\",\r\n      \"category\": \"Seafood\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 380,\r\n      \"ingredients\": [\"Salmon\", \"Rice\"]\r\n    }\r\n  ],\r\n  \"filters\": {\r\n    \"minCalories\": null,\r\n    \"maxCalories\": null,\r\n    \"foodTypes\": []\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/search",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "search"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Fuzzy matching",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"query\": \"Ik zoek lasanga.\",\r\n  \"recipes\": [\r\n    {\r\n      \"id\": \"101\",\r\n      \"name\": \"Chicken and Rice\",\r\n      \"nameNl\": \"Kip met rijst\",\r\n      \"category\": \"Chicken\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 450,\r\n      \"ingredients\": [\"Chicken\", \"Rice\"]\r\n    },\r\n    {\r\n      \"id\": \"102\",\r\n      \"name\": \"Lasagna\",\r\n      \"nameNl\": \"Lasagne\",\r\n      \"category\": \"Pasta\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 650,\r\n      \"ingredients\": [\"Pasta\", \"Beef\", \"Cheese\"]\r\n    },\r\n    {\r\n      \"id\": \"103\",\r\n      \"name\": \"Salmon and Rice\",\r\n      \"nameNl\": \"Zalm met rijst\",\r\n      \"category\": \"Seafood\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 380,\r\n      \"ingredients\": [\"Salmon\", \"Rice\"]\r\n    }\r\n  ],\r\n  \"filters\": {\r\n    \"minCalories\": null,\r\n    \"maxCalories\": null,\r\n    \"foodTypes\": []\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/search",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "search"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Empty search",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"query\": \"\",\r\n  \"recipes\": [\r\n    {\r\n      \"id\": \"101\",\r\n      \"name\": \"Chicken and Rice\",\r\n      \"nameNl\": \"Kip met rijst\",\r\n      \"category\": \"Chicken\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 450,\r\n      \"ingredients\": [\"Chicken\", \"Rice\"]\r\n    },\r\n    {\r\n      \"id\": \"102\",\r\n      \"name\": \"Lasagna\",\r\n      \"nameNl\": \"Lasagne\",\r\n      \"category\": \"Pasta\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 650,\r\n      \"ingredients\": [\"Pasta\", \"Beef\", \"Cheese\"]\r\n    },\r\n    {\r\n      \"id\": \"103\",\r\n      \"name\": \"Salmon and Rice\",\r\n      \"nameNl\": \"Zalm met rijst\",\r\n      \"category\": \"Seafood\",\r\n      \"mealTypes\": [\"avondeten\"],\r\n      \"calories\": 380,\r\n      \"ingredients\": [\"Salmon\", \"Rice\"]\r\n    }\r\n  ],\r\n  \"filters\": {\r\n    \"minCalories\": null,\r\n    \"maxCalories\": null,\r\n    \"foodTypes\": []\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/search",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "search"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
