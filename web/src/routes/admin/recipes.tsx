@@ -44,12 +44,14 @@ const PYTHON_AI_URL =
   import.meta.env.VITE_PYTHON_AI_URL || 
   'http://localhost:8000/generate-recipe';
 
-async function generateRecipeFromPythonAI(topIngredients: string[]) {
+async function generateRecipeFromPythonAI(topIngredients: string[], mainIngredient: string) {
   const response = await fetch(PYTHON_AI_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    // Let op: we sturen de ENGELSE ingrediënten naar de AI
-    body: JSON.stringify({ top_ingredients: topIngredients }),
+    body: JSON.stringify({ 
+      top_ingredients: topIngredients,
+      ingredient: mainIngredient,
+    }),
   });
 
   if (!response.ok) {
@@ -182,13 +184,40 @@ function AdminRecipesPage() {
     setIsGeneratingAI(true);
     setAiStatus(null);
     try {
-      // We sturen de originele Engelse namen (name) naar de AI, niet displayName
       const ingredientNames = topIngredients.map(i => i.name);
-      const newRecipe = await generateRecipeFromPythonAI(ingredientNames);
-      
-      setAiStatus({ 
-        type: 'success', 
-        message: `Recept "${newRecipe.nameNl || newRecipe.name}" succesvol gegenereerd en opgeslagen!` 
+
+      // Kies een logisch hoofdingrediënt uit de top 10
+      const MAIN_INGREDIENTS = [
+        'chicken', 'beef', 'pork', 'fish', 'shrimp', 'prawn',
+        'lamb', 'rice', 'egg', 'eggs', 'potato', 'potatoes',
+        'beans', 'lentils', 'pasta', 'noodles', 'tofu', 'cheese'
+      ];
+      const mainIngredient = ingredientNames.find(name =>
+        MAIN_INGREDIENTS.includes(name.toLowerCase())
+      ) || ingredientNames[0];
+
+      const newRecipe = await generateRecipeFromPythonAI(ingredientNames, mainIngredient);
+
+      // Sla het AI-recept op in de database
+      await adminCreateRecipe({
+        data: {
+          name: newRecipe.name,
+          nameNl: newRecipe.nameNl,
+          category: newRecipe.category,
+          mealTypes: newRecipe.mealTypes,
+          area: newRecipe.area,
+          instructions: newRecipe.instructions,
+          instructionsNl: newRecipe.instructionsNl,
+          imageUrl: newRecipe.imageUrl || 'https://source.unsplash.com/400x300/?surinamese,food',
+          calories: newRecipe.calories,
+          ingredients: newRecipe.ingredients,
+          ingredientsNl: newRecipe.ingredientsNl,
+        },
+      });
+
+      setAiStatus({
+        type: 'success',
+        message: `Recept "${newRecipe.nameNl || newRecipe.name}" succesvol gegenereerd en opgeslagen!`,
       });
       router.invalidate();
     } catch (err: any) {
@@ -197,7 +226,6 @@ function AdminRecipesPage() {
       setIsGeneratingAI(false);
     }
   };
-
   const filteredRecipes = useMemo(() => {
     let list = (stats.allRecipes || []).filter((recipe: any) => {
       return (
