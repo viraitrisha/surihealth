@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 
@@ -20,6 +21,13 @@ from ollama_service import interpret_search
 from criteria_merger import merge_search_criteria, matches_manual_food_types
 from criteria_validator import validate_search_criteria
 from recipe_filter import correct_recipe_name, filter_recipes
+
+# ------------------------------------------------------------
+#  Recipe generator (origin/merged/recipe-recommendation)
+# ------------------------------------------------------------
+from schema import GenerateRecipeRequest, GeneratedRecipe
+from ingredients import validate_ingredient
+from recipe import generate_recipe
 
 
 # ------------------------------------------------------------
@@ -105,20 +113,23 @@ FEW_SHOT = [
 
 
 # ------------------------------------------------------------
-#  App (één instance voor beide features)
+#  App (één instance voor alle features)
 # ------------------------------------------------------------
 app = FastAPI(
     title="SuriHealth AI API",
-    description="AI-powered FAQ chatbot + advanced recipe search for SuriHealth",
+    description=(
+        "AI-powered FAQ chatbot, advanced recipe search en receptgenerator "
+        "voor SuriHealth"
+    ),
     version="1.0.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Accept", "Authorization"],
 )
 
 
@@ -134,7 +145,7 @@ class FaqResponse(BaseModel):
 
 
 # ------------------------------------------------------------
-#  Health (samengevoegd)
+#  Health & root
 # ------------------------------------------------------------
 @app.get("/health")
 async def health():
@@ -143,6 +154,11 @@ async def health():
         "service": "SuriHealth AI API",
         "model": OLLAMA_MODEL,
     }
+
+
+@app.get("/")
+def home():
+    return {"message": "SuriHealth AI API is actief."}
 
 
 # ------------------------------------------------------------
@@ -175,8 +191,27 @@ async def faq(req: FaqRequest):
         raise HTTPException(status_code=503, detail="Ollama niet bereikbaar")
     except httpx.TimeoutException:
         raise HTTPException(status_code=504, detail="Ollama te traag")
-    except (httpx.HTTPStatusError, KeyError, ValueError) as e:
-        log.error("Fout van Ollama: %s", e)
+    except httpx.HTTPStatusError as exc:
+        # Onderscheid 404 (model niet gevonden) van overige statusfouten.
+        log.error(
+            "Ollama gaf status %s voor model '%s'",
+            exc.response.status_code,
+            OLLAMA_MODEL,
+        )
+        if exc.response.status_code == 404:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    f"Het AI-model '{OLLAMA_MODEL}' is niet geïnstalleerd "
+                    f"in Ollama. Voer uit: ollama pull {OLLAMA_MODEL}"
+                ),
+            )
+        raise HTTPException(
+            status_code=502,
+            detail=f"Ollama gaf status {exc.response.status_code} terug.",
+        )
+    except (KeyError, ValueError) as e:
+        log.error("Ongeldig antwoord van Ollama: %s", e)
         raise HTTPException(status_code=502, detail="Ongeldig antwoord van Ollama")
 
     if not reply:
@@ -275,3 +310,104 @@ def search(request: SearchRequest):
         recipeIds=[recipe.id for recipe in results],
         total=len(results),
     )
+
+
+# ------------------------------------------------------------
+#  Recipe generator endpoint (origin/merged/recipe-recommendation)
+# ------------------------------------------------------------
+@app.post(
+    "/generate-recipe",
+    response_model=GeneratedRecipe,
+)
+async def create_recipe(request: GenerateRecipeRequest):
+
+    try:
+        # Stap 1: Controleer het geselecteerde ingrediënt
+        selected_ingredient = validate_ingredient(request)
+
+        # Stap 2: Genereer het recept met Ollama
+        recipe = await generate_recipe(
+            ingredient=selected_ingredient,
+            top_ingredients=request.top_ingredients,
+        )
+
+        # Stap 3: Controleer de receptstructuur
+        return recipe
+
+    except ValueError as error:
+        # Selectie-validatie (ingredient niet in top 10) of
+        # "hoofdingrediënt niet in gegenereerd recept".
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except ValidationError:
+        # Pydantic: AI gaf JSON terug die niet aan GeneratedRecipe voldoet.
+        raise HTTPException(
+            status_code=502,
+            detail="De AI heeft een recept in een onjuiste structuur teruggegeven.",
+        )
+
+    # --- Netwerk- en HTTP-fouten, van specifiek naar algemeen ---
+    except httpx.ConnectError:
+        logger.exception("Kan Ollama niet bereiken")
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Kan geen verbinding maken met Ollama. "
+                "Controleer of Ollama actief is."
+            ),
+        )
+
+    except httpx.TimeoutException:
+        logger.exception("Ollama request timed out")
+        raise HTTPException(
+            status_code=504,
+            detail="Ollama reageert niet op tijd.",
+        )
+
+    except httpx.HTTPStatusError as exc:
+        # Ollama was bereikbaar, maar gaf een 4xx/5xx terug.
+        logger.exception(
+            "Ollama gaf status %s voor model '%s'",
+            exc.response.status_code,
+            OLLAMA_MODEL,
+        )
+        if exc.response.status_code == 404:
+            # Ollama's /api/chat geeft 404 als het gevraagde model
+            # niet bestaat. Dit is de meest voorkomende oorzaak.
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    f"Het AI-model '{OLLAMA_MODEL}' is niet geïnstalleerd "
+                    f"in Ollama. Voer uit: ollama pull {OLLAMA_MODEL}"
+                ),
+            )
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                f"Ollama gaf een onverwachte status "
+                f"({exc.response.status_code}) terug."
+            ),
+        )
+
+    except httpx.HTTPError as exc:
+        # Vangnet voor overige httpx-fouten (bijv. protocolfouten).
+        logger.exception("Onverwachte httpx-fout")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Onverwachte communicatiefout met Ollama: {exc}",
+        )
+
+    except (json.JSONDecodeError, KeyError) as exc:
+        # JSON-parsing in recipe.py mislukt, of verwachte key ontbreekt.
+        logger.exception("Ongeldige JSON van Ollama: %s", exc)
+        raise HTTPException(
+            status_code=502,
+            detail="De AI heeft geen geldige JSON teruggegeven.",
+        )
+
+    except Exception:
+        logger.exception("Onverwachte fout bij receptgeneratie")
+        raise HTTPException(
+            status_code=500,
+            detail="Er is een fout opgetreden bij het genereren van het recept.",
+        )

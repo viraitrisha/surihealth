@@ -68,7 +68,7 @@ export const adminGetPlatformStats = createServerFn({ method: 'GET' })
       .innerJoin(recipes, eq(favorites.recipeId, recipes.id))
       .groupBy(favorites.recipeId, recipes.name, recipes.imageUrl, recipes.category)
       .orderBy(desc(sql`count(${favorites.id})`))
-      .limit(5);
+      .limit(10);
 
     const userProfiles = await db.select().from(profiles);
     const conditionCounts: Record<string, number> = { Diabetic: 0, 'Hoge Bloeddruk': 0, Cholesterol: 0, 'Hart- en vaatziekten': 0 };
