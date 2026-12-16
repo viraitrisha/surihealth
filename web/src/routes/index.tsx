@@ -2,6 +2,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { HeroCarousel } from '../components/hero-carousel';
 import { ImageCarousel } from '../components/image-carousel';
+import { FaqChatWidget } from '../components/faq-chat-widget'
 
 export const Route = createFileRoute('/')({ component: Home });
 
@@ -235,6 +236,7 @@ function Home() {
           </p>
         </div>
       </section>
+      <FaqChatWidget />
     </main>
   );
 }

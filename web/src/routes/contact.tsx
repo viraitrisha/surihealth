@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { submitContactForm } from '../server-functions/contact';
 import { useToast } from '#/hooks/use-toast';
+import { FaqChatWidget } from '../components/faq-chat-widget'
 import { Mail, User, MessageSquare, Loader2, Send, CheckCircle2, MapPin, Clock } from 'lucide-react';
 
 export const Route = (createFileRoute as any)('/contact')({
@@ -255,6 +256,8 @@ function ContactPage() {
         </div>
 
       </div>
+
+      <FaqChatWidget />
     </main>
   );
 }

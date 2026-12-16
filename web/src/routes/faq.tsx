@@ -177,7 +177,7 @@ function FaqPage() {
         </Link>
       </div>
 
-      <FaqChatWidget faqData={faqData} />
+      <FaqChatWidget />
     </main>
   )
 }

@@ -4,6 +4,7 @@ import { authClient } from '../auth/auth-client';
 import { useToast } from '#/hooks/use-toast';
 import { Mail, Lock, Loader2, CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { seedAdminAccountOnDemand, checkUserBlockStatus } from '../server-functions/auth';
+import { FaqChatWidget } from '../components/faq-chat-widget'
 
 export const Route = (createFileRoute as any)('/login')({
   component: LoginPage,
@@ -313,6 +314,7 @@ function LoginPage() {
           </div>
         </div>
       </div>
+      <FaqChatWidget />
     </main>
   );
 }

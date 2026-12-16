@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
+import { FaqChatWidget } from '../components/faq-chat-widget'
 
 export const Route = (createFileRoute as any)('/register')({
   component: RegisterPage,
@@ -351,6 +352,7 @@ function RegisterPage() {
           </div>
         </div>
       </div>
+      <FaqChatWidget />
     </main>
   );
 }
