@@ -2,23 +2,46 @@ import logging
 import os
 
 import httpx
+import ollama
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
+# ------------------------------------------------------------
+#  FAQ bot (HEAD)
+# ------------------------------------------------------------
 from faq_data import CATEGORY_LABELS, FAQ_DATA
 
 # ------------------------------------------------------------
-#  Instellingen
+#  Advanced recipe search (origin/advanced-recipe-search-integration)
+# ------------------------------------------------------------
+from models import SearchRequest, SearchResponse, SearchCriteria
+from ollama_service import interpret_search
+from criteria_merger import merge_search_criteria, matches_manual_food_types
+from criteria_validator import validate_search_criteria
+from recipe_filter import correct_recipe_name, filter_recipes
+
+
+# ------------------------------------------------------------
+#  Instellingen (config) — samengevoegd
 # ------------------------------------------------------------
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+
+# Alle toegestane origins van beide branches gecombineerd.
+# Nog steeds override-baar via env var.
 ALLOWED_ORIGINS = os.getenv(
     "ALLOWED_ORIGINS",
-    "http://localhost:3000,http://localhost:5173",
+    ",".join(
+        [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:5173",
+        ]
+    ),
 ).split(",")
 
-# Codewoord dat het model teruggeeft als een vraag buiten de FAQ valt
+# Codewoord dat het FAQ-model teruggeeft als een vraag buiten de FAQ valt
 OUT_OF_SCOPE_MARKER = "BUITEN_SCOPE"
 
 # Vaste, nette tekst die de gebruiker te zien krijgt
@@ -31,10 +54,11 @@ OUT_OF_SCOPE_REPLY = (
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("surihealth-bot")
+logger = logging.getLogger("surihealth-ai-api")
 
 
 # ------------------------------------------------------------
-#  System prompt
+#  FAQ: system prompt
 # ------------------------------------------------------------
 def build_system_prompt() -> str:
     blocks = []
@@ -79,19 +103,28 @@ FEW_SHOT = [
     {"role": "assistant", "content": FAQ_DATA["algemeen"][1][1]},
 ]
 
+
 # ------------------------------------------------------------
-#  App
+#  App (één instance voor beide features)
 # ------------------------------------------------------------
-app = FastAPI(title="SuriHealth FAQ Bot")
+app = FastAPI(
+    title="SuriHealth AI API",
+    description="AI-powered FAQ chatbot + advanced recipe search for SuriHealth",
+    version="1.0.0",
+)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_methods=["POST", "GET"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
 
 
+# ------------------------------------------------------------
+#  Request/Response models
+# ------------------------------------------------------------
 class FaqRequest(BaseModel):
     message: str = Field(min_length=1, max_length=500)
 
@@ -100,11 +133,21 @@ class FaqResponse(BaseModel):
     reply: str
 
 
+# ------------------------------------------------------------
+#  Health (samengevoegd)
+# ------------------------------------------------------------
 @app.get("/health")
 async def health():
-    return {"status": "ok", "model": OLLAMA_MODEL}
+    return {
+        "status": "ok",
+        "service": "SuriHealth AI API",
+        "model": OLLAMA_MODEL,
+    }
 
 
+# ------------------------------------------------------------
+#  FAQ chatbot endpoint (HEAD)
+# ------------------------------------------------------------
 @app.post("/api/faq", response_model=FaqResponse)
 async def faq(req: FaqRequest):
     message = req.message.strip()
@@ -145,3 +188,90 @@ async def faq(req: FaqRequest):
         return FaqResponse(reply=OUT_OF_SCOPE_REPLY)
 
     return FaqResponse(reply=reply)
+
+
+# ------------------------------------------------------------
+#  Advanced recipe search endpoint (origin/advanced-recipe-search-integration)
+# ------------------------------------------------------------
+@app.post("/search", response_model=SearchResponse)
+def search(request: SearchRequest):
+
+    query = request.query.strip()
+
+    # Step 1: Interpret the search query
+    if query:
+        try:
+            criteria = interpret_search(query)
+
+        except (ConnectionError, httpx.ConnectError):
+            logger.exception("Ollama connection failed")
+            raise HTTPException(
+                status_code=503,
+                detail="De AI-service is momenteel niet bereikbaar.",
+            )
+
+        except httpx.TimeoutException:
+            logger.exception("Ollama request timed out")
+            raise HTTPException(
+                status_code=504,
+                detail="De AI-service reageert niet op tijd.",
+            )
+
+        except ollama.ResponseError as error:
+            logger.exception("Ollama response error")
+            if error.status_code == 404:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Het AI-model is niet beschikbaar.",
+                )
+            raise HTTPException(
+                status_code=502,
+                detail="Er is een fout opgetreden bij de AI-service.",
+            )
+
+        except ValidationError:
+            logger.exception("Invalid AI response")
+            raise HTTPException(
+                status_code=502,
+                detail="De AI heeft ongeldige zoekcriteria teruggegeven.",
+            )
+
+        except Exception:
+            logger.exception("Unexpected AI search error")
+            raise HTTPException(
+                status_code=500,
+                detail="Er is een onverwachte fout opgetreden.",
+            )
+
+    else:
+        criteria = SearchCriteria()
+
+    # Step 2: Correct recipe names
+    if query:
+        criteria = correct_recipe_name(query, criteria, request.recipes)
+
+    # Step 3: Combine AI and manual filters
+    criteria = merge_search_criteria(criteria, request.filters)
+
+    # Step 4: Validate search criteria
+    errors = validate_search_criteria(criteria)
+    if errors:
+        raise HTTPException(status_code=422, detail=errors)
+
+    # Step 5: Apply search criteria
+    results = filter_recipes(request.recipes, criteria)
+
+    # Step 6: Apply manual food types
+    results = [
+        recipe
+        for recipe in results
+        if matches_manual_food_types(recipe, request.filters)
+    ]
+
+    # Step 7: Return search results
+    return SearchResponse(
+        criteria=criteria,
+        manualFoodTypes=request.filters.foodTypes,
+        recipeIds=[recipe.id for recipe in results],
+        total=len(results),
+    )
