@@ -154,8 +154,8 @@ def ingredient_matches(
 
             aliases.update(variations)
 
-    return any(
-        alias in normalized_ingredients
+        return any(
+        any(alias in ingredient for ingredient in normalized_ingredients)
         for alias in aliases
     )
 

@@ -10,6 +10,8 @@ class GenerateRecipeRequest(BaseModel):
         max_length=10
     )
 
+    meal_type: str = Field(min_length=1)
+
     @field_validator("ingredient")
     @classmethod
     def validate_ingredient_name(cls, value):

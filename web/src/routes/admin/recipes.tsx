@@ -11,54 +11,35 @@ import { useToast } from '#/hooks/use-toast';
 import { AdminSidebar } from '../../components/admin/admin-sidebar';
 import { estimateRecipeCalories } from '../../utils/calorieCalculator';
 import {
-  UtensilsCrossed,
-  Plus,
-  Search,
-  Trash2,
-  Edit3,
-  Eye,
-  Star,
-  X,
-  Save,
-  Loader2,
-  ChevronLeft,
-  ChevronRight,
-  Filter,
-  Leaf,
-  ChefHat,
-  Flame,
-  Wand2,
-  Sparkles,
-  TrendingUp,
-  CheckCircle2,
-  AlertCircle,
+  UtensilsCrossed, Plus, Search, Trash2, Edit3, Eye, Star, X, Save, Loader2,
+  ChevronLeft, ChevronRight, Filter, Leaf, ChefHat, Flame, Wand2, Sparkles,
+  TrendingUp, CheckCircle2, AlertCircle, RefreshCw,
 } from 'lucide-react';
-import { 
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid 
-} from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 
 // ============================================================
 // 🔌 PYTHON AI CONNECTION
 // ============================================================
-const PYTHON_AI_URL = 
-  import.meta.env.VITE_PYTHON_AI_URL || 
-  'http://localhost:8000/generate-recipe';
+const PYTHON_AI_URL = import.meta.env.VITE_PYTHON_AI_URL || 'http://localhost:8000/generate-recipe';
 
-async function generateRecipeFromPythonAI(topIngredients: string[], mainIngredient: string) {
+async function generateRecipeFromPythonAI(
+  topIngredients: string[],
+  mainIngredient: string,
+  mealType: string
+) {
   const response = await fetch(PYTHON_AI_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ 
+    body: JSON.stringify({
       top_ingredients: topIngredients,
       ingredient: mainIngredient,
+      meal_type: mealType,
     }),
   });
-
   if (!response.ok) {
     const errorText = await response.text();
     throw new Error(`Python API fout (${response.status}): ${errorText}`);
   }
-
   return await response.json();
 }
 
@@ -110,74 +91,42 @@ function AdminRecipesPage() {
 
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [aiStatus, setAiStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [selectedMealType, setSelectedMealType] = useState('Lunch');
+  const [lastGeneratedRecipe, setLastGeneratedRecipe] = useState<any | null>(null);
 
   const [formState, setFormState] = useState({
-    id: '',
-    name: '',
-    nameNl: '',
-    category: 'Kip',
-    mealTypesString: 'Lunch, Avondeten',
-    area: 'Surinaams',
-    instructions: '',
-    instructionsNl: '',
-    imageUrl: '',
-    calories: 150,
-    ingredientsString: '',
-    ingredientsNlString: '',
+    id: '', name: '', nameNl: '', category: 'Kip', mealTypesString: 'Lunch, Avondeten',
+    area: 'Surinaams', instructions: '', instructionsNl: '', imageUrl: '',
+    calories: 150, ingredientsString: '', ingredientsNlString: '',
   });
-
-  const categories = [
-    'Kip', 'Rundvlees', 'Vis', 'Garnalen', 'Vegetarisch', 'Bijgerecht', 'Snack', 'Dessert',
-  ];
 
   useEffect(() => {
     if (!isModalOpen) return;
-    const cleanTokens = [
-      ...formState.ingredientsString.split(','),
-      ...formState.ingredientsNlString.split(','),
-    ].map((i) => i.trim()).filter(Boolean);
+    const cleanTokens = [...formState.ingredientsString.split(','), ...formState.ingredientsNlString.split(',')].map(i => i.trim()).filter(Boolean);
     if (cleanTokens.length > 0) {
-      const targetCalculatedKcal = estimateRecipeCalories(cleanTokens);
-      setFormState((prev) => ({ ...prev, calories: targetCalculatedKcal }));
+      setFormState(prev => ({ ...prev, calories: estimateRecipeCalories(cleanTokens) }));
     }
   }, [formState.ingredientsString, formState.ingredientsNlString, isModalOpen]);
 
   const allMealTypes = useMemo(() => {
     const types = new Set<string>();
-    (stats.allRecipes || []).forEach((recipe: any) => {
-      (recipe.mealTypes || []).forEach((t: string) => types.add(t.trim()));
-    });
+    (stats.allRecipes || []).forEach((r: any) => (r.mealTypes || []).forEach((t: string) => types.add(t.trim())));
     return Array.from(types).sort();
   }, [stats.allRecipes]);
 
-  // === BEREKEN TOP INGREDIËNTEN EN VERTAAL ZE ===
   const topIngredients = useMemo(() => {
     const counts: Record<string, number> = {};
-    
     const topFavs = (stats.topFavorites || []).slice(0, 10);
     const popularRecipeIds = new Set<string>(topFavs.map((fav: any) => fav.recipeId));
-
-    if (popularRecipeIds.size === 0) {
-      (stats.allRecipes || []).forEach((r: any) => popularRecipeIds.add(r.id));
-    }
-
+    if (popularRecipeIds.size === 0) (stats.allRecipes || []).forEach((r: any) => popularRecipeIds.add(r.id));
     (stats.allRecipes || []).forEach((recipe: any) => {
-      if (!popularRecipeIds.has(recipe.id)) return; 
+      if (!popularRecipeIds.has(recipe.id)) return;
       (recipe.ingredients || []).forEach((ing: string) => {
         const clean = ing.trim().toLowerCase();
         if (clean) counts[clean] = (counts[clean] || 0) + 1;
       });
     });
-
-    return Object.entries(counts)
-      .map(([name, count]) => ({ 
-        name: name, 
-        // 👇 HIER GEBRUIKEN WE DE VERTAALFUNCTIE VOOR DE GRAFIEK
-        displayName: translateIngredient(name), 
-        count 
-      }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 10);
+    return Object.entries(counts).map(([name, count]) => ({ name, displayName: translateIngredient(name), count })).sort((a, b) => b.count - a.count).slice(0, 10);
   }, [stats.allRecipes, stats.topFavorites]);
 
   const handleGenerateAIRecipe = async () => {
@@ -185,60 +134,31 @@ function AdminRecipesPage() {
     setAiStatus(null);
     try {
       const ingredientNames = topIngredients.map(i => i.name);
-
-      // Kies een logisch hoofdingrediënt uit de top 10
-      const MAIN_INGREDIENTS = [
-        'chicken', 'beef', 'pork', 'fish', 'shrimp', 'prawn',
-        'lamb', 'rice', 'egg', 'eggs', 'potato', 'potatoes',
-        'beans', 'lentils', 'pasta', 'noodles', 'tofu', 'cheese'
-      ];
-      const mainIngredient = ingredientNames.find(name =>
-        MAIN_INGREDIENTS.includes(name.toLowerCase())
-      ) || ingredientNames[0];
-
-      const newRecipe = await generateRecipeFromPythonAI(ingredientNames, mainIngredient);
-
-      // Sla het AI-recept op in de database
+      const MAIN_INGREDIENTS = ['chicken', 'beef', 'pork', 'fish', 'shrimp', 'prawn', 'lamb', 'rice', 'egg', 'eggs', 'potato', 'potatoes', 'beans', 'lentils', 'pasta', 'noodles', 'tofu', 'cheese'];
+      const mainIngredient = ingredientNames.find(name => MAIN_INGREDIENTS.includes(name.toLowerCase())) || ingredientNames[0];
+      const newRecipe = await generateRecipeFromPythonAI(ingredientNames, mainIngredient, selectedMealType);
       await adminCreateRecipe({
         data: {
-          name: newRecipe.name,
-          nameNl: newRecipe.nameNl,
-          category: newRecipe.category,
-          mealTypes: newRecipe.mealTypes,
-          area: newRecipe.area,
-          instructions: newRecipe.instructions,
+          name: newRecipe.name, nameNl: newRecipe.nameNl, category: newRecipe.category,
+          mealTypes: newRecipe.mealTypes, area: newRecipe.area, instructions: newRecipe.instructions,
           instructionsNl: newRecipe.instructionsNl,
           imageUrl: newRecipe.imageUrl || 'https://source.unsplash.com/400x300/?surinamese,food',
-          calories: newRecipe.calories,
-          ingredients: newRecipe.ingredients,
-          ingredientsNl: newRecipe.ingredientsNl,
+          calories: newRecipe.calories, ingredients: newRecipe.ingredients, ingredientsNl: newRecipe.ingredientsNl,
         },
       });
-
-      setAiStatus({
-        type: 'success',
-        message: `Recept "${newRecipe.nameNl || newRecipe.name}" succesvol gegenereerd en opgeslagen!`,
-      });
-      router.invalidate();
+      setLastGeneratedRecipe(newRecipe);
+      setAiStatus({ type: 'success', message: `Recept "${newRecipe.nameNl || newRecipe.name}" succesvol gegenereerd en opgeslagen!` });
+      // router.invalidate() is verwijderd zodat het kaartje zichtbaar blijft
     } catch (err: any) {
       setAiStatus({ type: 'error', message: err.message || 'Er ging iets mis bij het genereren.' });
     } finally {
       setIsGeneratingAI(false);
     }
   };
+
   const filteredRecipes = useMemo(() => {
-    let list = (stats.allRecipes || []).filter((recipe: any) => {
-      return (
-        recipe.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        recipe.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (recipe.area && recipe.area.toLowerCase().includes(searchQuery.toLowerCase()))
-      );
-    });
-    if (mealTypeFilter) {
-      list = list.filter((recipe: any) =>
-        (recipe.mealTypes || []).some((t: string) => t.toLowerCase().trim() === mealTypeFilter.toLowerCase())
-      );
-    }
+    let list = (stats.allRecipes || []).filter((r: any) => r.name.toLowerCase().includes(searchQuery.toLowerCase()) || r.category.toLowerCase().includes(searchQuery.toLowerCase()) || (r.area && r.area.toLowerCase().includes(searchQuery.toLowerCase())));
+    if (mealTypeFilter) list = list.filter((r: any) => (r.mealTypes || []).some((t: string) => t.toLowerCase().trim() === mealTypeFilter.toLowerCase()));
     return list;
   }, [stats.allRecipes, searchQuery, mealTypeFilter]);
 
@@ -250,10 +170,7 @@ function AdminRecipesPage() {
   useEffect(() => { setCurrentPage(1); }, [searchQuery, mealTypeFilter]);
 
   const openCreateModal = () => {
-    setFormState({
-      id: '', name: '', nameNl: '', category: 'Kip', mealTypesString: 'Lunch, Avondeten', area: 'Surinaams',
-      instructions: '', instructionsNl: '', imageUrl: '', calories: 120, ingredientsString: '', ingredientsNlString: ''
-    });
+    setFormState({ id: '', name: '', nameNl: '', category: 'Kip', mealTypesString: 'Lunch, Avondeten', area: 'Surinaams', instructions: '', instructionsNl: '', imageUrl: '', calories: 120, ingredientsString: '', ingredientsNlString: '' });
     setModalMode('create'); setIsModalOpen(true);
   };
 
@@ -262,8 +179,7 @@ function AdminRecipesPage() {
     setFormState({
       id: recipe.id, name: recipe.name, nameNl: recipe.nameNl || '', category: recipe.category,
       mealTypesString: (recipe.mealTypes || []).join(', '), area: recipe.area || 'Surinaams',
-      instructions: recipe.instructions, instructionsNl: recipe.instructionsNl || '',
-      imageUrl: recipe.imageUrl,
+      instructions: recipe.instructions, instructionsNl: recipe.instructionsNl || '', imageUrl: recipe.imageUrl,
       calories: recipe.calories && recipe.calories > 0 ? recipe.calories : estimateRecipeCalories(rawTokens),
       ingredientsString: (recipe.ingredients || []).join(', '), ingredientsNlString: (recipe.ingredientsNl || []).join(', '),
     });
@@ -272,15 +188,14 @@ function AdminRecipesPage() {
 
   const handleSaveRecipe = async (e: React.FormEvent) => {
     e.preventDefault(); setLoadingId('submit-btn');
-    const cleanMealTypes = formState.mealTypesString.split(',').map(t => t.trim()).filter(Boolean);
-    const cleanIngredients = formState.ingredientsString.split(',').map(i => i.trim()).filter(Boolean);
-    const cleanIngredientsNl = formState.ingredientsNlString.split(',').map(i => i.trim()).filter(Boolean);
     const payload = {
       name: formState.name, nameNl: formState.nameNl || undefined, category: formState.category,
-      mealTypes: cleanMealTypes, area: formState.area || undefined, instructions: formState.instructions,
+      mealTypes: formState.mealTypesString.split(',').map(t => t.trim()).filter(Boolean),
+      area: formState.area || undefined, instructions: formState.instructions,
       instructionsNl: formState.instructionsNl || undefined, imageUrl: formState.imageUrl,
-      calories: Number(formState.calories) || undefined, ingredients: cleanIngredients,
-      ingredientsNl: cleanIngredientsNl.length ? cleanIngredientsNl : undefined,
+      calories: Number(formState.calories) || undefined,
+      ingredients: formState.ingredientsString.split(',').map(i => i.trim()).filter(Boolean),
+      ingredientsNl: formState.ingredientsNlString.split(',').map(i => i.trim()).filter(Boolean),
     };
     try {
       if (modalMode === 'create') {
@@ -325,26 +240,24 @@ function AdminRecipesPage() {
       <main className="flex-1 ml-72 p-10 pt-0 space-y-8 relative overflow-hidden">
         <Leaf className="absolute -top-10 -left-10 w-40 h-40 text-[#1A756A]/10 rotate-12 pointer-events-none" />
         <Leaf className="absolute -bottom-8 -right-8 w-36 h-36 text-[#1A756A]/10 -rotate-12 pointer-events-none" />
-        <Leaf className="absolute top-1/4 right-1/4 w-24 h-24 text-[#1A756A]/10 rotate-45 pointer-events-none" />
-
         <div className="h-6"></div>
 
         {/* GRADIENT BANNER */}
         <div className="bg-gradient-to-r from-[#1A756A] to-[#2D9C8F] p-8 rounded-3xl text-white shadow-sm flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="space-y-1">
             <h1 className="text-3xl md:text-4xl font-black tracking-tight flex items-center gap-3">
-              <ChefHat className="h-8 w-8" />
-              <span>Receptenbeheer</span>
+              <ChefHat className="h-8 w-8" /><span>Receptenbeheer</span>
             </h1>
-            <p className="text-white/80 text-sm md:text-base font-medium max-w-xl">
-              Beheer de volledige Surinaamse receptendatabase. Voeg toe, bewerk of markeer als Top Pick.
-            </p>
+            <p className="text-white/80 text-sm md:text-base font-medium max-w-xl">Beheer de volledige Surinaamse receptendatabase. Voeg toe, bewerk of markeer als Top Pick.</p>
           </div>
           <div className="flex items-center gap-4">
             <div className="bg-white/10 px-5 py-3 rounded-2xl border border-white/10 text-center shrink-0 min-w-[100px]">
               <span className="block text-3xl font-black leading-none">{stats.allRecipes?.length || 0}</span>
               <span className="text-[10px] uppercase font-bold tracking-wider opacity-70 block mt-1">Recepten</span>
             </div>
+            <button onClick={() => router.invalidate()} className="inline-flex items-center gap-2 bg-white/10 text-white border border-white/20 font-bold px-4 py-2.5 rounded-xl shadow-md text-xs uppercase tracking-wider hover:bg-white/20 transition-all cursor-pointer" title="Gegevens vernieuwen">
+              <RefreshCw className="w-4 h-4" />
+            </button>
             <button onClick={openCreateModal} className="inline-flex items-center gap-2 bg-white text-[#1A756A] font-bold px-4 py-2.5 rounded-xl shadow-md text-xs uppercase tracking-wider hover:bg-gray-100 transition-all cursor-pointer">
               <Plus className="w-4 h-4" /> Recept Toevoegen
             </button>
@@ -357,16 +270,19 @@ function AdminRecipesPage() {
             <div className="absolute top-0 right-0 opacity-10 text-8xl pointer-events-none">🤖</div>
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="text-2xl font-black flex items-center gap-2">
-                  <Wand2 className="h-6 w-6" /> AI Recept Bot
-                </h2>
-                <p className="text-teal-50 text-sm max-w-xl">
-                  Genereer automatisch een nieuw Surinaams recept op basis van de meest gebruikte ingrediënten in je database.
-                </p>
+                <h2 className="text-2xl font-black flex items-center gap-2"><Wand2 className="h-6 w-6" /> AI Recept Bot</h2>
+                <p className="text-teal-50 text-sm max-w-xl">Genereer automatisch een nieuw Surinaams recept op basis van de meest gebruikte ingrediënten in je database.</p>
               </div>
-              <button onClick={handleGenerateAIRecipe} disabled={isGeneratingAI} className="bg-white text-[#1A756A] px-6 py-3 rounded-xl font-bold hover:bg-teal-50 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-70 whitespace-nowrap">
-                {isGeneratingAI ? <><Loader2 className="h-4 w-4 animate-spin" /> Genereren...</> : <><Sparkles className="h-4 w-4" /> Genereer Nieuw Recept</>}
-              </button>
+              <div className="flex items-center gap-3">
+                <select value={selectedMealType} onChange={(e) => setSelectedMealType(e.target.value)} className="bg-white/10 text-white border border-white/20 rounded-xl px-4 py-3 text-sm font-bold cursor-pointer">
+                  <option value="Lunch" className="text-slate-800">Lunch</option>
+                  <option value="Avondeten" className="text-slate-800">Warme maaltijd</option>
+                  <option value="Snack" className="text-slate-800">Snack</option>
+                </select>
+                <button onClick={handleGenerateAIRecipe} disabled={isGeneratingAI} className="bg-white text-[#1A756A] px-6 py-3 rounded-xl font-bold hover:bg-teal-50 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-70 whitespace-nowrap">
+                  {isGeneratingAI ? <><Loader2 className="h-4 w-4 animate-spin" /> Genereren...</> : <><Sparkles className="h-4 w-4" /> Genereer Nieuw Recept</>}
+                </button>
+              </div>
             </div>
             {aiStatus && (
               <div className={`mt-4 flex items-start gap-2 p-3 rounded-xl text-sm ${aiStatus.type === 'success' ? 'bg-green-500/20 text-green-50 border border-green-400/30' : 'bg-red-500/20 text-red-50 border border-red-400/30'}`}>
@@ -376,6 +292,41 @@ function AdminRecipesPage() {
               </div>
             )}
           </div>
+
+          {lastGeneratedRecipe && (
+            <div className="bg-white rounded-2xl p-5 shadow-sm border-2 border-[#1A756A]/30">
+              <div className="flex items-center gap-2 mb-3 border-b border-gray-50 pb-2">
+                <Sparkles className="w-4 h-4 text-[#1A756A]" />
+                <h3 className="font-bold text-sm text-slate-800">Nieuw gegenereerd recept</h3>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-xl bg-gray-100 flex items-center justify-center overflow-hidden shrink-0">
+                  {lastGeneratedRecipe.imageUrl ? (
+                    <img src={lastGeneratedRecipe.imageUrl} alt={lastGeneratedRecipe.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <UtensilsCrossed className="w-6 h-6 text-gray-400" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-slate-800 truncate">{lastGeneratedRecipe.name}</div>
+                  {lastGeneratedRecipe.nameNl && (
+                    <div className="text-sm text-slate-500 truncate">{lastGeneratedRecipe.nameNl}</div>
+                  )}
+                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    <span className="inline-block px-2 py-0.5 bg-[#1A756A]/10 text-[#1A756A] rounded-full text-[10px] font-bold uppercase">
+                      {lastGeneratedRecipe.category}
+                    </span>
+                    <span className="text-[11px] text-slate-400 font-semibold">
+                      {(lastGeneratedRecipe.mealTypes || []).join(', ')}
+                    </span>
+                    <span className="text-[11px] text-slate-400 font-semibold flex items-center gap-1">
+                      <Flame className="w-3 h-3 text-[#1A756A]" /> {lastGeneratedRecipe.calories} kcal
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {topIngredients.length > 0 && (
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
@@ -388,7 +339,6 @@ function AdminRecipesPage() {
                   <BarChart data={topIngredients} layout="vertical" margin={{ left: 10, right: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
                     <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} />
-                    {/* 👇 HIER GEBRUIKEN WE displayName VOOR DE Y-AS */}
                     <YAxis type="category" dataKey="displayName" axisLine={false} tickLine={false} width={120} tick={{ fill: '#334155', fontSize: 11, fontWeight: 600 }} />
                     <Tooltip cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: '10px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
                     <Bar dataKey="count" fill="#1A756A" radius={[0, 6, 6, 0]} barSize={18} />
@@ -519,61 +469,9 @@ function AdminRecipesPage() {
                     <input type="text" required value={formState.name} onChange={e => setFormState({...formState, name: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Nederlandse Vertaling (Naam)</label>
-                    <input type="text" value={formState.nameNl} onChange={e => setFormState({...formState, nameNl: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
+                    <label className="block text-sm font-medium text-slate-700 mb-1">Nederlandse Vertaling (NL) *</label>
+                    <input type="text" required value={formState.nameNl} onChange={e => setFormState({...formState, nameNl: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
                   </div>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Database Categorie *</label>
-                    <select value={formState.category} onChange={e => setFormState({...formState, category: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]">
-                      {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Land van Herkomst / Area</label>
-                    <input type="text" value={formState.area} onChange={e => setFormState({...formState, area: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Maaltijd Schakelaars (Komma gescheiden) *</label>
-                  <input type="text" required value={formState.mealTypesString} onChange={e => setFormState({...formState, mealTypesString: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A] placeholder-gray-300" placeholder="Ontbijt, Lunch, Avondeten" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Calorieën (Live Matrix)</label>
-                  <div className="flex items-center gap-3">
-                    <input type="number" value={formState.calories} onChange={e => setFormState({...formState, calories: Number(e.target.value)})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
-                    <span className="text-sm font-medium text-slate-500">kcal</span>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Receptafbeelding Link (Image URL) *</label>
-                  <input type="url" required value={formState.imageUrl} onChange={e => setFormState({...formState, imageUrl: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Ingrediënten (Komma gescheiden) *</label>
-                  <input type="text" required value={formState.ingredientsString} onChange={e => setFormState({...formState, ingredientsString: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Nederlandse Ingrediënten (Komma gescheiden)</label>
-                  <input type="text" value={formState.ingredientsNlString} onChange={e => setFormState({...formState, ingredientsNlString: e.target.value})} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A]" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Bereidingsinstructies (EN) *</label>
-                  <textarea required value={formState.instructions} onChange={e => setFormState({...formState, instructions: e.target.value})} rows={4} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A] resize-y" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Nederlandse Bereidingsinstructies</label>
-                  <textarea value={formState.instructionsNl} onChange={e => setFormState({...formState, instructionsNl: e.target.value})} rows={4} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1A756A] resize-y" />
-                </div>
-                <div className="flex justify-end gap-3 pt-2">
-                  <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-gray-50">
-                    Annuleren
-                  </button>
-                  <button type="submit" disabled={loadingId === 'submit-btn'} className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#1A756A] text-white rounded-xl text-sm font-bold hover:bg-[#155F56] disabled:opacity-50">
-                    {loadingId === 'submit-btn' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    {modalMode === 'create' ? 'Recept Opslaan' : 'Wijzigingen Opslaan'}
-                  </button>
                 </div>
               </form>
             </div>

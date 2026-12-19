@@ -8,6 +8,27 @@ from schema import GeneratedRecipe
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434") + "/api/chat"
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 
+# Uitgebreide aliassenlijst (NL + EN) voor validatie
+INGREDIENT_ALIASES = {
+    "chicken": ["chicken", "kip", "kippenvlees", "chicken breast", "chicken thigh"],
+    "beef": ["beef", "rundvlees", "rundergehakt", "biefstuk", "beef mince"],
+    "pork": ["pork", "varkensvlees", "spek", "bacon", "ham"],
+    "fish": ["fish", "vis", "zalm", "salmon", "tonijn", "tuna", "kabeljauw", "cod"],
+    "shrimp": ["shrimp", "garnalen", "garnaal", "prawn", "prawns"],
+    "rice": ["rice", "rijst", "zilvervliesrijst", "basmatirijst", "jasmijnrijst"],
+    "egg": ["egg", "ei", "eieren", "eggs"],
+    "eggs": ["egg", "ei", "eieren", "eggs"],
+    "potato": ["potato", "aardappel", "aardappels", "potatoes"],
+    "potatoes": ["potato", "aardappel", "aardappels", "potatoes"],
+    "lamb": ["lamb", "lam", "lamsvlees"],
+    "beans": ["beans", "bonen", "boon", "bean"],
+    "lentils": ["lentils", "linzen"],
+    "pasta": ["pasta", "spaghetti", "macaroni", "noedels", "noodles"],
+    "noodles": ["noodles", "noedels", "pasta"],
+    "tofu": ["tofu", "tahoe"],
+    "cheese": ["cheese", "kaas"],
+}
+
 
 async def generate_recipe(
     ingredient: str,
@@ -29,7 +50,7 @@ REGELS VOOR HET RECEPT:
 
 1. Genereer precies één volledig recept.
 2. Gebruik {ingredient} als hoofdingrediënt.
-3. Het hoofdingrediënt MOET als Engelse naam voorkomen in het veld 'ingredients'.
+3. Het hoofdingrediënt MOET LETTERLIJK als Engels woord voorkomen in het veld 'ingredients'. Gebruik exact dit woord: "{ingredient}". Staat het er niet in, voeg het dan toe.
 4. Gebruik waar mogelijk andere ingrediënten uit de top 10.
 5. Maak een gezond en gevarieerd recept.
 6. Houd rekening met Surinaamse eetgewoonten.
@@ -46,11 +67,19 @@ TAALREGELS (zeer belangrijk):
 - De 'ingredientsNl' lijst bevat de Nederlandse vertaling van dezelfde ingrediënten.
 - Het gekozen ingrediënt ({ingredient}) moet exact (of als deel van een ingrediënt) voorkomen in 'ingredients'.
 
+AFBEELDING-URL (imageUrl):
+
+- Gebruik ALTIJD deze exacte URL-structuur:
+  https://image.pollinations.ai/prompt/{ingredient}%20surinamese%20food%20dish?width=400&height=300&nologo=true
+- Vervang {ingredient} door de Engelse naam van het hoofdingrediënt.
+- Gebruik geen andere URL's.
+
 VOORBEELD van de relatie tussen de velden:
 
   ingredient:    "chicken"
   ingredients:   ["500 grams chicken", "200 grams rice"]
   ingredientsNl: ["500 gram kip", "200 gram rijst"]
+  imageUrl:      "https://image.pollinations.ai/prompt/chicken%20surinamese%20food%20dish?width=400&height=300&nologo=true"
 
 SCOPE:
 
@@ -72,7 +101,7 @@ Gebruik exact deze structuur:
     "area": "Surinaams",
     "instructions": "1. Cook the chicken... 2. Boil the rice...",
     "instructionsNl": "1. Kook de kip... 2. Kook de rijst...",
-    "imageUrl": "",
+    "imageUrl": "https://image.pollinations.ai/prompt/chicken%20surinamese%20food%20dish?width=400&height=300&nologo=true",
     "calories": 450,
     "ingredients": [
         "500 grams chicken",
@@ -128,11 +157,13 @@ Verzin geen ontbrekende receptvelden.
     recipe_data = json.loads(ai_content)
     recipe = GeneratedRecipe.model_validate(recipe_data)
 
-    # Robuuste check: zoek het ingrediënt in BEIDE taalvelden.
-    # Zo werkt de validatie ook als het model per ongeluk toch een
-    # Nederlandse naam in 'ingredients' zet.
+    # Robuuste check: zoek het ingrediënt in BEIDE taalvelden,
+    # en accepteer ook Engelse/Nederlandse varianten via aliassen.
+    aliases = INGREDIENT_ALIASES.get(ingredient.lower(), [ingredient])
+    
     ingredient_found = any(
-        ingredient.casefold() in item.casefold()
+        alias.casefold() in item.casefold()
+        for alias in aliases
         for item in (*recipe.ingredients, *recipe.ingredientsNl)
     )
 
